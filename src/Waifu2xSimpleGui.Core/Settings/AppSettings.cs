@@ -13,6 +13,8 @@ public sealed record AppSettings
     /// <summary>2: thread default depends on the OS (see <see cref="SettingsStore"/> migration).</summary>
     public int Version { get; init; } = 2;
 
+    public const string DefaultFileNameTemplate = "{name}_{engine}_{scale}x";
+
     // ---- Engine ----
     public UpscalerId Engine { get; init; } = UpscalerId.Waifu2x;
     public string? Model { get; init; }
@@ -42,8 +44,10 @@ public sealed record AppSettings
     // ---- Output ----
     /// <summary><c>null</c> = next to each source file.</summary>
     public string? OutputDirectory { get; init; }
+    /// <summary>Overrides <see cref="OutputDirectory"/>, which stays saved for later use.</summary>
+    public bool SameFolderAsInput { get; init; }
     /// <summary>Tokens: {name} {engine} {scale} {size} {noise}.</summary>
-    public string FileNameTemplate { get; init; } = "{name}_{engine}_{scale}x";
+    public string FileNameTemplate { get; init; } = DefaultFileNameTemplate;
     public ImageFormat ImageFormat { get; init; } = ImageFormat.Png;
     public bool OverwriteExisting { get; init; }
     public bool ScanSubfolders { get; init; } = true;

@@ -3,6 +3,7 @@
         xmlns:vm="using:Waifu2xSimpleGui.App.ViewModels"
         xmlns:engines="using:Waifu2xSimpleGui.Core.Engines"
         xmlns:media="using:Waifu2xSimpleGui.Core.Media"
+        xmlns:settings="using:Waifu2xSimpleGui.Core.Settings"
         xmlns:sys="using:System"
         x:Class="Waifu2xSimpleGui.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
@@ -19,6 +20,10 @@
       <Setter Property="Padding" Value="8,3" />
       <Setter Property="MinHeight" Value="0" />
     </Style>
+    <!-- A running job uses a snapshot of the settings. "live" marks controls that still apply during a job. -->
+    <Style Selector="StackPanel.locked > :is(Control):not(.live)">
+      <Setter Property="IsEnabled" Value="False" />
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="*,Auto,140" ColumnDefinitions="*,320" Margin="12" RowSpacing="8" ColumnSpacing="12">
@@ -29,19 +34,21 @@
       <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="8">
           <ToggleButton DockPanel.Dock="Right" Content="Light theme" IsChecked="{Binding LightTheme}" />
-          <StackPanel Orientation="Horizontal" Spacing="6">
+          <WrapPanel ItemSpacing="6" LineSpacing="6">
             <Button Content="Add files…" Command="{Binding AddFilesCommand}" />
             <Button Content="Add folder…" Command="{Binding AddFolderCommand}" />
             <Button Content="Clear finished" Command="{Binding ClearFinishedCommand}" />
             <Button Content="Clear all" Command="{Binding ClearFilesCommand}" />
             <Button x:Name="CompareButton" Content="Compare" ToolTip.Tip="Before/after of the selected finished file (or double-click it)" />
-          </StackPanel>
+            <Button Content="Queue again" Command="{Binding QueueAgainCommand}" CommandParameter="{Binding #FileList.SelectedItems}"
+                    ToolTip.Tip="Set finished files back to pending, e.g. to render them with other settings. Applies to the selected files, or to all with no selection." />
+          </WrapPanel>
         </DockPanel>
         <Panel>
           <TextBlock Text="Drop images, GIFs, videos or folders here"
                      HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.5"
                      IsVisible="{Binding !Files.Count}" />
-          <ListBox x:Name="FileList" Classes="compact" ItemsSource="{Binding Files}" Background="Transparent">
+          <ListBox x:Name="FileList" Classes="compact" ItemsSource="{Binding Files}" SelectionMode="Multiple" Background="Transparent">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:FileItemViewModel">
                 <Grid ColumnDefinitions="*,60,110,100" ColumnSpacing="8" Background="Transparent" ToolTip.Tip="{Binding ToolTip}">
@@ -61,7 +68,7 @@
     <!-- Settings -->
     <ScrollViewer Grid.Row="0" Grid.Column="1" Grid.RowSpan="2">
       <!-- Fluent scrollbars overlay content and widen to ~16px on hover: keep the controls clear of them. -->
-      <StackPanel Spacing="10" Margin="0,0,20,0">
+      <StackPanel Spacing="10" Margin="0,0,20,0" Classes.locked="{Binding IsBusy}">
         <TextBlock Text="Engine" FontWeight="SemiBold" />
         <ComboBox ItemsSource="{Binding Engines}" SelectedItem="{Binding SelectedEngine}" HorizontalAlignment="Stretch">
           <ComboBox.ItemTemplate>
@@ -166,16 +173,24 @@
         <CheckBox Content="Interpolate only (no upscaling)" IsChecked="{Binding InterpolateOnly}" IsVisible="{Binding IsInterpolating}" />
 
         <TextBlock Text="Output folder" FontWeight="SemiBold" />
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-          <TextBox Grid.Column="0" Text="{Binding OutputDirectory}" PlaceholderText="Next to source files" />
-          <Button Grid.Column="1" Content="…" Command="{Binding BrowseOutputCommand}" />
-        </Grid>
+        <!-- Nested: a local IsEnabled on a direct child would override the lock style. -->
+        <StackPanel Spacing="4">
+          <CheckBox Content="Same folder as input" IsChecked="{Binding SameFolderAsInput}" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" IsEnabled="{Binding !SameFolderAsInput}">
+            <TextBox Grid.Column="0" Text="{Binding OutputDirectory}" PlaceholderText="Same folder as input" />
+            <Button Grid.Column="1" Content="…" Command="{Binding BrowseOutputCommand}" />
+          </Grid>
+        </StackPanel>
 
         <TextBlock Text="File name" FontWeight="SemiBold" />
-        <TextBox Text="{Binding FileNameTemplate}" ToolTip.Tip="Tokens: {name} {engine} {scale} {size} {noise} — {size} is the fit box (1920x1080) or the factor (0.5x)" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBox Grid.Column="0" Text="{Binding FileNameTemplate}" PlaceholderText="{x:Static settings:AppSettings.DefaultFileNameTemplate}"
+                   ToolTip.Tip="Tokens: {name} {engine} {scale} {size} {noise} — {size} is the fit box (1920x1080) or the factor (0.5x)" />
+          <Button Grid.Column="1" Content="Reset" Command="{Binding ResetFileNameCommand}" ToolTip.Tip="Restore the default file name format" />
+        </Grid>
 
         <CheckBox Content="Overwrite existing outputs" IsChecked="{Binding OverwriteExisting}" />
-        <CheckBox Content="Scan sub-folders" IsChecked="{Binding ScanSubfolders}" />
+        <CheckBox Classes="live" Content="Scan sub-folders" IsChecked="{Binding ScanSubfolders}" />
 
         <Expander Header="Images" HorizontalAlignment="Stretch">
           <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
@@ -265,7 +280,7 @@
           </StackPanel>
         </Expander>
 
-        <TextBlock Text="{Binding EngineStatus}" TextWrapping="Wrap" FontSize="12" Opacity="0.75" />
+        <TextBlock Classes="live" Text="{Binding EngineStatus}" TextWrapping="Wrap" FontSize="12" Opacity="0.75" />
       </StackPanel>
     </ScrollViewer>
 

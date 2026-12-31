@@ -125,6 +125,10 @@ public partial class MainViewModel : ViewModelBase
     public partial string? OutputDirectory { get; set; }
 
     [ObservableProperty]
+    public partial bool SameFolderAsInput { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetFileNameCommand))]
     public partial string FileNameTemplate { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -142,9 +146,8 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? TempDirectory { get; set; }
 
-    // SelectedVideoPreset last: the combo re-selects once its new list is in place.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VideoPresets), nameof(HasVideoPreset), nameof(HasVideoQuality), nameof(PresetLabel), nameof(SelectedVideoPreset))]
+    [NotifyPropertyChangedFor(nameof(HasVideoPreset), nameof(HasVideoQuality), nameof(PresetLabel))]
     public partial string VideoEncoder { get; set; } = "libx264";
 
     [ObservableProperty]
@@ -153,12 +156,11 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial string VideoPreset { get; set; } = "medium";
 
-    /// <summary>Combo binding: ignores the null a combo writes while its item list is being swapped.</summary>
-    public string? SelectedVideoPreset
-    {
-        get => VideoPreset;
-        set => VideoPreset = value ?? VideoPreset;
-    }
+    /// <summary>Combo binding; null when the encoder has no presets. <see cref="VideoPreset"/> keeps the last choice.</summary>
+    [ObservableProperty]
+    public partial string? SelectedVideoPreset { get; set; }
+
+    partial void OnSelectedVideoPresetChanged(string? value) => VideoPreset = value ?? VideoPreset;
 
     [ObservableProperty]
     public partial int VideoSegmentFrames { get; set; }
@@ -177,6 +179,12 @@ public partial class MainViewModel : ViewModelBase
         {
             VideoPreset = VideoCommands.DefaultPreset(value);
         }
+
+        // Clear, swap the list, then select: a combo drops its selection with the old list, and the binding
+        // skips a value it has already seen.
+        SelectedVideoPreset = null;
+        OnPropertyChanged(nameof(VideoPresets));
+        SelectedVideoPreset = presets.Count > 0 ? VideoPreset : null;
     }
 
     public IReadOnlyList<SizeModeChoice> SizeModes => SizeModeChoice.All;
@@ -276,7 +284,7 @@ public partial class MainViewModel : ViewModelBase
     public partial string Summary { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(CancelCommand), nameof(ClearFilesCommand), nameof(TogglePauseCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(CancelCommand), nameof(ClearFilesCommand), nameof(QueueAgainCommand), nameof(TogglePauseCommand))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -308,6 +316,7 @@ public partial class MainViewModel : ViewModelBase
         ImageFormat = _settings.ImageFormat;
         GifOutput = _settings.GifOutput;
         OutputDirectory = _settings.OutputDirectory;
+        SameFolderAsInput = _settings.SameFolderAsInput || _settings.OutputDirectory is null;
         FileNameTemplate = _settings.FileNameTemplate;
         OverwriteExisting = _settings.OverwriteExisting;
         ScanSubfolders = _settings.ScanSubfolders;
@@ -318,7 +327,6 @@ public partial class MainViewModel : ViewModelBase
         VideoCrf = _settings.VideoCrf;
         VideoPreset = _settings.VideoPreset;
         OnVideoEncoderChanged(VideoEncoder); // a saved preset may belong to another encoder
-        OnPropertyChanged(nameof(SelectedVideoPreset));
         VideoContainer = _settings.VideoContainer;
         VideoSegmentFrames = _settings.VideoSegmentFrames;
         SizeMode = SizeModeChoice.All.FirstOrDefault(c => c.Mode == _settings.SizeMode) ?? SizeModeChoice.All[0];
@@ -356,7 +364,8 @@ public partial class MainViewModel : ViewModelBase
         ImageFormat = ImageFormat,
         GifOutput = GifOutput,
         OutputDirectory = NullIfBlank(OutputDirectory),
-        FileNameTemplate = string.IsNullOrWhiteSpace(FileNameTemplate) ? new AppSettings().FileNameTemplate : FileNameTemplate,
+        SameFolderAsInput = SameFolderAsInput,
+        FileNameTemplate = string.IsNullOrWhiteSpace(FileNameTemplate) ? AppSettings.DefaultFileNameTemplate : FileNameTemplate,
         OverwriteExisting = OverwriteExisting,
         ScanSubfolders = ScanSubfolders,
         TileSize = Math.Max(0, TileSize),
@@ -393,7 +402,7 @@ public partial class MainViewModel : ViewModelBase
     {
         var recurse = ScanSubfolders;
         var input = paths.ToList();
-        var outputs = OutputNaming.OutputPattern(FileNameTemplate, ResizeOnly && CanResizeOnly);
+        var outputs = OutputNaming.OutputPattern(Snapshot().FileNameTemplate, ResizeOnly && CanResizeOnly);
         var skipped = 0;
         bool IsEarlierOutput(string file)
         {
@@ -544,6 +553,11 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private async Task BrowseEnginesAsync() => EnginesDirectory = await _dialogs.PickFolderAsync("Engines folder") ?? EnginesDirectory;
 
+    [RelayCommand(CanExecute = nameof(CanResetFileName))]
+    private void ResetFileName() => FileNameTemplate = AppSettings.DefaultFileNameTemplate;
+
+    private bool CanResetFileName() => FileNameTemplate != AppSettings.DefaultFileNameTemplate;
+
     [RelayCommand(CanExecute = nameof(CanStart))]
     private void ClearFiles()
     {
@@ -561,6 +575,26 @@ public partial class MainViewModel : ViewModelBase
 
         UpdateSummary();
     }
+
+    /// <summary>Sets finished files back to pending: the selected ones, or all with no selection.</summary>
+    [RelayCommand(CanExecute = nameof(CanQueueAgain))]
+    private void QueueAgain(System.Collections.IList? selected)
+    {
+        IEnumerable<FileItemViewModel> candidates = selected is { Count: > 0 } ? selected.OfType<FileItemViewModel>() : Files;
+        var items = candidates.Where(f => f.IsDone).ToList();
+        foreach (var item in items)
+        {
+            item.State = FileState.Pending;
+            item.Detail = null;
+            item.OutputPath = null;
+            item.Progress = 0;
+        }
+
+        AppendLog(items.Count > 0 ? $"Queued {items.Count} file(s) again." : "No finished files in the selection.");
+        UpdateSummary();
+    }
+
+    private bool CanQueueAgain() => !IsBusy && Files.Any(f => f.IsDone);
 
     private bool CanStart() => !IsBusy;
 
@@ -682,6 +716,7 @@ public partial class MainViewModel : ViewModelBase
 
     private void UpdateSummary()
     {
+        QueueAgainCommand.NotifyCanExecuteChanged();
         int done = 0, failed = 0, skipped = 0;
         foreach (var f in Files)
         {

@@ -67,6 +67,15 @@ public sealed class OutputAndWorkspaceTests : IDisposable
     }
 
     [Fact]
+    public void Same_folder_as_input_overrides_the_output_folder()
+    {
+        var src = Path.Combine(_dir.FullName, "a.png");
+        var elsewhere = new AppSettings { FileNameTemplate = "{name}_up", OutputDirectory = Path.Combine(_dir.FullName, "out") };
+        Assert.Equal(Path.Combine(_dir.FullName, "out", "a_up.png"), new OutputNaming(elsewhere).Reserve(src, ".png"));
+        Assert.Equal(Path.Combine(_dir.FullName, "a_up.png"), new OutputNaming(elsewhere with { SameFolderAsInput = true }).Reserve(src, ".png"));
+    }
+
+    [Fact]
     public void Cleanup_removes_only_dead_workspaces()
     {
         var root = TempWorkspace.GetRoot(_dir.FullName);

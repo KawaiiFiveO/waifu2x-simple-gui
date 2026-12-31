@@ -5,7 +5,7 @@
 A fast, minimal, cross-platform GUI for ncnn-vulkan super-resolution engines:
 waifu2x, Real-ESRGAN, Real-CUGAN, and RIFE frame interpolation for images, GIFs and videos.
 
-Built with .NET 10 and Avalonia 12. Status: in development (beta).
+Built with .NET 10 and Avalonia 12. Status: released, stable.
 
 ![Main window](docs/screenshot.png)
 

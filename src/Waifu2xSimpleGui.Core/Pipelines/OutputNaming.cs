@@ -26,7 +26,7 @@ public sealed class OutputNaming(AppSettings settings)
     public string Reserve(string sourcePath, string extension, string? engineToken = null, int? scaleToken = null)
     {
         var source = Path.GetFullPath(sourcePath);
-        var dir = settings.OutputDirectory is { Length: > 0 } o ? Path.GetFullPath(o) : Path.GetDirectoryName(source)!;
+        var dir = !settings.SameFolderAsInput && settings.OutputDirectory is { Length: > 0 } o ? Path.GetFullPath(o) : Path.GetDirectoryName(source)!;
         var stem = ExpandTemplate(settings, source, engineToken, scaleToken);
 
         var candidate = Path.Combine(dir, stem + extension);
